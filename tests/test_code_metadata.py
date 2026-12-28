@@ -293,6 +293,28 @@ def test_events_carry_their_icu_admission(meds_output: Path, events: pl.DataFram
     }
 
 
+def test_results_from_before_a_later_admission_are_dropped(events: pl.DataFrame):
+    """The release gives an admission results from before it. For a second admission (12) they would tell, during
+    the first stay, that the patient comes back: numeric, list and free-text results are dropped, a result at
+    the admission itself stays, and so does the first stay's own copy. A first admission (41) keeps them."""
+    lab = events.filter(
+        pl.col("code").str.contains("natrium|Synthetische kweek|Synthetische uitslag")
+    )
+    assert lab.filter(pl.col("subject_id") == 1).sort("time").select(
+        "icustay_id", "code", "numeric_value"
+    ).rows() == [
+        (11, "MEASURE//Synthetisch natrium//mmol/l", 141.0),
+        (12, "MEASURE//Synthetisch natrium//mmol/l", 137.0),
+    ]
+    admitted = events.filter(pl.col("code").str.starts_with("ICU_ADMISSION//")).select(
+        "icustay_id", admitted="time"
+    )
+    before = events.join(admitted, on="icustay_id").filter(
+        pl.col("time") < pl.col("admitted")
+    )
+    assert before.select("icustay_id", "numeric_value").rows() == [(41, 133.0)]
+
+
 def test_padded_units_give_the_stripped_code(events: pl.DataFrame):
     """The fixture pads some units (` °C `, `/min `, `ml/uur `): those rows share the code of the
     unpadded unit, and a blank dose unit gives `…//UNK`."""
@@ -310,7 +332,7 @@ def test_padded_units_give_the_stripped_code(events: pl.DataFrame):
 def test_placeholder_units_give_the_documented_unit_or_unk(events: pl.DataFrame):
     """Rows recorded with the placeholder unit `Geen` or `None` get a code ending in the unit the OMOP
     concept dictionary documents for the item, or in `UNK`. The join adds no row: every numericitems
-    row but the dropped `-1899` one is one event. The dictionary's unit for an item with a recorded
+    row but the dropped ones (`-1899`, and the two of admission 12 from before it) is one event. The dictionary's unit for an item with a recorded
     unit (the heart rate's `/min`) and its rows of other source vocabularies change nothing."""
     raw = pl.read_csv(io.StringIO(NUMERICITEMS), infer_schema_length=None)
     # Only numericitems give `MEASURE` events with a numeric value (every fixture row has one).
@@ -318,7 +340,10 @@ def test_placeholder_units_give_the_documented_unit_or_unk(events: pl.DataFrame)
         pl.col("code").str.starts_with("MEASURE//")
         & pl.col("numeric_value").is_not_null()
     )
-    assert measures.height == raw.filter(pl.col("measuredat") != -1899).height
+    early = (pl.col("admissionid") == 12) & (pl.col("measuredat") < 2592000000)
+    assert raw.filter(early).height == 2
+    kept = raw.filter((pl.col("measuredat") != -1899) & ~early)
+    assert measures.height == kept.height
     counts = dict(measures["code"].value_counts().iter_rows())
     assert counts["MEASURE//Synthetische saturatie//%"] == 2
     assert counts["MEASURE//Synthetische score//UNK"] == 1
