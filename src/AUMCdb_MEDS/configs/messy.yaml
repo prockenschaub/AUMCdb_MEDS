@@ -247,6 +247,14 @@ admissions:
 # they leak information from the future. Here the computed time is null for those rows, and
 # null-time rows are dropped with a logged count.
 #
+# Results from before a later admission are dropped the same way (`measuredattime` of numericitems,
+# listitems and freetextitems): `admissioncount > 1` and `measuredat < admittedat`. The release gives
+# an admission results from up to a month before it. For a patient who comes back, these reach into
+# the previous ICU stay, where most of them stand already, under that stay's `admissionid`. Kept, they
+# are in the record before the previous discharge, so the input of a model for "will this patient come
+# back?" holds rows that exist only because the patient did. A patient's first admission keeps its
+# earlier results: no earlier stay can see them.
+#
 # Code descriptions: every event of these tables names an item, so its codes are described from
 # the public AmsterdamUMCdb dictionary (`dictionary.csv`, fetched by the `common` source above),
 # joined on the item name. The key is `item` only (a partial match), so one dictionary entry
@@ -270,7 +278,9 @@ admissions:
 numericitems:
   _table:
     joins:
-      admissions: { key: admissionid, cols: [patientid, admissionyeargroup] }
+      admissions:
+        key: admissionid
+        cols: [patientid, admissionyeargroup, admissioncount, admittedat]
       # The unit AmsterdamUMC documents for items recorded with a placeholder unit: the
       # `AUMC Numeric Unit` rows of the concept dictionary of its OMOP CDM conversion
       # (https://github.com/AmsterdamUMC/AmsterdamUMCdb/blob/5422b94dbaba6c1d9b7c301f059c425ca1fc13ce/amsterdamumcdb/dictionary/dictionary.csv,
@@ -286,7 +296,9 @@ numericitems:
         cols: [concept_code]
     cols:
       _origin: "(((extract /2003|2010/ from $admissionyeargroup)::int)::year)::datetime"
-      measuredattime: "$_origin + ($measuredat / 1000)::seconds if $measuredat != -1899"
+      measuredattime: >-
+        $_origin + ($measuredat / 1000)::seconds
+        if $measuredat != -1899 and ($admissioncount == 1 or $measuredat >= $admittedat)
       _omop_itemid: ($itemid)::str
       _omop_vocabulary: "'AUMC Numeric Unit'"
       # The recorded unit, stripped of surrounding whitespace, as MEDS-Extract compares units when
@@ -332,10 +344,14 @@ numericitems:
 listitems:
   _table:
     joins:
-      admissions: { key: admissionid, cols: [patientid, admissionyeargroup] }
+      admissions:
+        key: admissionid
+        cols: [patientid, admissionyeargroup, admissioncount, admittedat]
     cols:
       _origin: "(((extract /2003|2010/ from $admissionyeargroup)::int)::year)::datetime"
-      measuredattime: "$_origin + ($measuredat / 1000)::seconds if $measuredat != -1899"
+      measuredattime: >-
+        $_origin + ($measuredat / 1000)::seconds
+        if $measuredat != -1899 and ($admissioncount == 1 or $measuredat >= $admittedat)
   event:
     code: 'f"MEASURE//{$item ?? ''UNK''}//{$islabresult ?? ''UNK''}//{$value ?? ''UNK''}"'
     time: $measuredattime
@@ -355,10 +371,14 @@ listitems:
 freetextitems:
   _table:
     joins:
-      admissions: { key: admissionid, cols: [patientid, admissionyeargroup] }
+      admissions:
+        key: admissionid
+        cols: [patientid, admissionyeargroup, admissioncount, admittedat]
     cols:
       _origin: "(((extract /2003|2010/ from $admissionyeargroup)::int)::year)::datetime"
-      measuredattime: "$_origin + ($measuredat / 1000)::seconds if $measuredat != -1899"
+      measuredattime: >-
+        $_origin + ($measuredat / 1000)::seconds
+        if $measuredat != -1899 and ($admissioncount == 1 or $measuredat >= $admittedat)
   event:
     code: 'f"MEASURE//{$item ?? ''UNK''}//{$islabresult ?? ''UNK''}"'
     time: $measuredattime

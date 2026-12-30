@@ -196,6 +196,12 @@ release has no id of the hospital stay, so there is no `hadm_id`. The column tak
 MIMIC-IV ETL and the other MEDS ETLs give the ICU stay
 ([alignEHR#55](https://github.com/rvandewater/alignEHR/issues/55)).
 
+The release gives an admission results from up to a month before it. For a patient who comes back,
+these reach into the previous stay, where they would tell a model that the patient returns. So the
+results (`numericitems`, `listitems`, `freetextitems`) of a later admission from before that admission
+are dropped; most of them are copies of results the previous stay has too. A patient's first admission
+keeps its earlier results.
+
 ### Code metadata
 
 `metadata/codes.parquet` lists every code with a `description`, `parent_codes` where
@@ -410,6 +416,17 @@ pre-commit install
 ```
 
 ## Breaking changes
+
+### Unreleased
+
+- **Results of a later admission from before that admission are dropped.** They told a model during one
+    stay that the patient has a next one. On v1.0.2 this removes 938 thousand of 1,030 million events
+    (0.09%). 647 thousand of them also stand under an earlier stay, with the same time, code and value,
+    so nothing is lost there. 52 thousand have no such copy but date from before the last discharge, and
+    239 thousand date from between two stays. Of the 2,997 later admissions, 1,581 had events from before
+    the last discharge; 32 still do, with drugs, lines or orders that start before the admission. Models
+    of readmission or of anything after the ICU stay should be fitted again. Labels of tasks that count
+    results after a discharge can change.
 
 ### 0.4.0 (2026-11-27)
 

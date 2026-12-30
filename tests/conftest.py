@@ -12,8 +12,8 @@ The files reproduce what the config has to handle in the real release:
   (``Patiëntgewicht``, ``°C``, ``µg``), while ``admissions.csv`` is plain ASCII;
 - the dictionary is UTF-8 with a byte-order mark, every column text, and names the same non-ASCII
   items as the tables, so its join only matches if both encodings are decoded correctly;
-- times are millisecond offsets from the first admission, with ``measuredat == -1899`` rows that
-  must be dropped, and age is only an age band;
+- times are millisecond offsets from the first admission, with ``measuredat == -1899`` rows, and
+  results of a second admission from before it, that must be dropped, and age is only an age band;
 - birth, death and gender are only emitted for a patient's first admission, and a missing gender
   becomes ``GENDER//UNK``;
 - list items have one dictionary row per list value, and one item name also has a dictionary row
@@ -66,7 +66,9 @@ Synthetisch specialisme C
 # end in that unit and in `UNK`. Item names are made up but Dutch-like; one per table, plus
 # a lab item. The second Patiëntgewicht row has the -1899 offset that must be dropped. Some units
 # are padded with whitespace (` °C `, `/min `, `ml/uur `) and one dose unit is blank: the codes strip
-# them, and the blank one is `UNK`.
+# them, and the blank one is `UNK`. Patient 1's second admission (12) has results of the first stay (a
+# copy of one of admission 11), from between the stays, and from its start; patient 4's only admission
+# has one from the day before.
 NUMERICITEMS = """\
 admissionid,itemid,item,tag,value,unitid,unit,comment,measuredat,registeredat,registeredby,\
 updatedat,updatedby,islabresult,fluidout
@@ -81,6 +83,11 @@ updatedat,updatedby,islabresult,fluidout
 11,9005,Synthetische saturatie,,97,5,Geen,,3600000,3600000,ICV_IC-Verpleegkundig,,,0,
 31,9005,Synthetische saturatie,,95,5,Geen,,1800000,1800000,ICV_IC-Verpleegkundig,,,0,
 11,9006,Synthetische score,,3,6,None,,3600000,3600000,ICV_IC-Verpleegkundig,,,0,
+11,9004,Synthetisch natrium,,141,4,mmol/l,,86400000,86500000,Systeem,,,1,
+12,9004,Synthetisch natrium,,141,4,mmol/l,,86400000,86500000,Systeem,,,1,
+12,9004,Synthetisch natrium,,135,4,mmol/l,,2500000000,2500100000,Systeem,,,1,
+12,9004,Synthetisch natrium,,137,4,mmol/l,,2592000000,2592100000,Systeem,,,1,
+41,9004,Synthetisch natrium,,133,4,mmol/l,,-86400000,-86300000,Systeem,,,1,
 """
 
 LISTITEMS = """\
@@ -89,6 +96,7 @@ islabresult
 11,9101,Synthetisch bewustzijn,1,Geïrriteerd,3600000,3600000,ICV_IC-Verpleegkundig,,,0
 21,9101,Synthetisch bewustzijn,2,Alert,3600000,3600000,ICV_IC-Verpleegkundig,,,0
 41,9102,Synthetische kweek,1,Positief,3600000,3600000,Systeem,,,1
+12,9102,Synthetische kweek,1,Positief,86400000,86500000,Systeem,,,1
 """
 
 FREETEXTITEMS = """\
@@ -96,6 +104,7 @@ admissionid,itemid,item,value,comment,measuredat,registeredat,registeredby,updat
 islabresult
 11,9201,Synthetische opmerking,Synthetische notitie à la carte,,3600000,3600000,ICV_IC-Verpleegkundig,,,0
 51,9202,Synthetische uitslag,Synthetisch resultaat,,3600000,3600000,Systeem,,,1
+12,9202,Synthetische uitslag,Synthetisch resultaat,,86400000,86500000,Systeem,,,1
 """
 
 PROCEDUREORDERITEMS = """\
